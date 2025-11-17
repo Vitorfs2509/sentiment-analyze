@@ -1,0 +1,19 @@
+# node
+node_modules/
+npm-debug.log*
+dist/
+coverage/
+
+# env/segredos
+.env
+*.env
+*.key
+*.pem
+*.p12
+*.crt
+*.cer
+*.der
+*.jks
+*.keystore
+*service-account*.json
+keys/

@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Dashboard Offboarding – Análise de Sentimentos</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #131a33;
+    --soft: #0a0f1c;
+    --muted: #94a3b8;
+    --border: #2a3352;
+    --pos: #16a34a;
+    --neg: #ef4444;
+    --neu: #64748b;
+    --ink: #e5e7eb;
+    --accent: #6366f1;
+    
+    --pos-glow: rgba(22, 163, 74, 0.5);
+    --neg-glow: rgba(239, 68, 68, 0.5);
+    --neu-glow: rgba(100, 116, 139, 0.5);
+    --accent-glow: rgba(99, 102, 241, 0.4);
+    
+    --radius-lg: 16px;
+    --radius-md: 12px;
+  }
+
+  * { box-sizing: border-box; }
+
+  @keyframes rotateBorder {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+
+  @keyframes fadeInSlide {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes countUp {
+    from { opacity: 0.2; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1200px 800px at 10% -10%, rgba(27, 38, 88, 0.7) 0%, transparent 60%),
+      radial-gradient(1000px 700px at 110% 10%, rgba(15, 39, 77, 0.6) 0%, transparent 55%),
+      var(--bg);
+    color: var(--ink);
+    font: 500 15px/1.5 ui-sans-serif, system-ui, Segoe UI, Roboto;
+    min-height: 100vh;
+  }
+
+  .wrap { max-width: 1400px; margin: 32px auto; padding: 0 28px; }
+
+  .title {
+    font-weight: 800;
+    letter-spacing: .2px;
+    font-size: 32px;
+    margin: 0 0 4px;
+    background: linear-gradient(120deg, var(--accent), #a855f7, #ec4899);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: fadeInSlide .6s forwards;
+    opacity: 0;
+  }
+  .sub {
+    color: var(--muted);
+    margin: 0 0 22px;
+    font-family: ui-monospace, Consolas, monospace;
+    animation: fadeInSlide .6s .1s forwards;
+    opacity: 0;
+  }
+
+  /* Toolbar */
+  .toolbar {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 20px;
+    animation: fadeInSlide .6s .2s forwards;
+    opacity: 0;
+  }
+  .row-right { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .btn {
+    background: linear-gradient(135deg, var(--accent), #4f46e5);
+    border: 0;
+    color: #fff;
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    font-weight: 700;
+    box-shadow: 0 8px 20px var(--accent-glow);
+    transition: all .2s;
+  }
+  .btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 25px var(--accent-glow);
+    filter: brightness(1.1);
+  }
+  .btn:disabled { cursor: wait; opacity: 0.6; transform: none; filter: none; }
+  .ghost {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    box-shadow: none;
+  }
+  .ghost:hover { transform: none; background: var(--soft); color: var(--ink); }
+
+  /* Layout principal do Dashboard */
+  .dashboard-grid {
+    display: grid;
+    gap: 20px;
+    grid-template-columns: 1fr 420px; /* Conteúdo principal | Sidebar */
+  }
+  @media (max-width: 1200px) {
+    .dashboard-grid { grid-template-columns: 1fr; }
+  }
+
+  /* Painel com borda animada */
+  .panel {
+    position: relative;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.02));
+    border-radius: var(--radius-lg);
+    padding: 20px;
+    backdrop-filter: blur(8px);
+    overflow: hidden;
+    animation: fadeInSlide .6s forwards;
+    opacity: 0;
+  }
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: -50%; left: -50%;
+    width: 200%; height: 200%;
+    background: conic-gradient(transparent, var(--accent), transparent 30%);
+    animation: rotateBorder 6s linear infinite;
+    z-index: -2;
+  }
+  .panel::after {
+    content: '';
+    position: absolute;
+    inset: 1px;
+    background: var(--panel);
+    border-radius: var(--radius-lg);
+    z-index: -1;
+  }
+  /* Animações de entrada escalonadas */
+  #overall-panel { animation-delay: .3s; }
+  #json-panel { animation-delay: .4s; }
+
+  /* Painel de JSON */
+  #json-panel { height: 100%; display: flex; flex-direction: column; }
+  pre {
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    background: var(--soft);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 12px;
+    flex-grow: 1; /* Ocupa espaço */
+    max-height: 80vh;
+    overflow: auto;
+  }
+
+  /* KPIs Gerais (Topo) */
+  .kpi-main-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  @media (max-width: 768px) {
+    .kpi-main-grid { grid-template-columns: 1fr; }
+  }
+  
+  .kpi-main {
+    background: var(--soft);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 16px;
+    text-align: center;
+    transition: background .4s, border-color .4s;
+    display: flex; 
+    flex-direction: column;
+    justify-content: center;
+  }
+  .kpi-main h4 {
+    margin: 0 0 8px;
+    font-size: 14px;
+    color: var(--muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+  }
+  #overallLabel { 
+    font-size: 48px; 
+    font-weight: 800; 
+    line-height: 1.1; 
+  }
+  #overallDesc { font-size: 14px; font-weight: 600; color: var(--muted); transition: color .4s; }
+  
+  /* Estilos de Sentimento */
+  .pos-bg { background: color-mix(in oklab, var(--pos), #000 80%); border-color: var(--pos); }
+  .neg-bg { background: color-mix(in oklab, var(--neg), #000 80%); border-color: var(--neg); }
+  .neu-bg { background: color-mix(in oklab, var(--neu), #000 80%); border-color: var(--neu); }
+  .pos-text { color: var(--pos) !important; }
+  .neg-text { color: var(--neg) !important; }
+  .neu-text { color: var(--neu) !important; }
+  
+  /* Gauge */
+  .kpi-gauge-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: var(--soft);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 12px;
+    aspect-ratio: 1.6 / 1;
+  }
+  .kpi-gauge-wrap h4 {
+    margin: 0 0 6px;
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+  }
+  .gauge-inner-wrap {
+    position: relative;
+    width: 90px;
+    height: 90px;
+    margin-top: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .gauge-svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+  .gauge-track { fill: none; stroke: var(--border); stroke-width: 8; }
+  .gauge-bar {
+    fill: none;
+    stroke: var(--neu);
+    stroke-width: 8;
+    stroke-linecap: round;
+    stroke-dasharray: 251.2; /* 2 * PI * 40 */
+    stroke-dashoffset: 251.2;
+    transition: stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1), stroke .4s;
+  }
+  .gauge-bar.pos { stroke: var(--pos); }
+  .gauge-bar.neg { stroke: var(--neg); }
+  .gauge-bar.neu { stroke: var(--neu); }
+  .gauge-value {
+    position: relative;
+    font-size: 26px;
+    font-weight: 800;
+    font-family: ui-monospace, Consolas, monospace;
+    animation: countUp .5s forwards;
+    z-index: 1;
+  }
+
+  h3.section-title {
+    margin: 28px 0 12px;
+    font-size: 20px;
+    font-weight: 700;
+    animation: fadeInSlide .6s .4s forwards;
+    opacity: 0;
+  }
+  
+  /* Grid das Seções */
+  .sections-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+    gap: 16px;
+  }
+
+  /* Tile da Seção (Accordion Trigger) */
+  .section-tile {
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    text-align: left;
+    width: 100%;
+    background: var(--soft);
+    border: 1px solid var(--border);
+    color: var(--ink);
+    padding: 16px;
+    border-radius: var(--radius-md);
+    transition: background .3s, border-color .3s;
+    animation: fadeInSlide .5s forwards;
+    opacity: 0;
+  }
+  
+  .section-tile.clickable:hover {
+    background: var(--panel);
+    border-color: var(--accent);
+    cursor: pointer;
+  }
+  .section-tile.clickable.active {
+    border-color: var(--accent);
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  
+  /* Tile vazio/desabilitado */
+  .section-tile-empty {
+    background: var(--soft);
+    border: 1px dashed var(--border);
+    padding: 16px;
+    border-radius: var(--radius-md);
+    animation: fadeInSlide .5s forwards;
+    opacity: 0;
+    color: var(--muted);
+  }
+  .section-tile-empty .section-tile-header {
+    opacity: 0.6;
+  }
+  .section-tile-empty .kpi-card {
+    background: var(--bg);
+    opacity: 0.5;
+  }
+  
+  .section-tile-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .section-tile-header span { font-size: 18px; font-weight: 700; } 
+  
+  /* Correção do Bug da Borda (Accordion) */
+  .section-accordion {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.4s cubic-bezier(.2,.8,.2,1);
+    
+    border: 1px solid transparent;
+    border-top: 0;
+    margin-top: -1px; 
+    border-bottom-left-radius: var(--radius-md);
+    border-bottom-right-radius: var(--radius-md);
+  }
+  .section-accordion.active {
+    grid-template-rows: 1fr;
+    border-color: var(--accent);
+    border-top: 1px dashed var(--border);
+  }
+  .section-accordion-inner {
+    overflow: hidden;
+    background: var(--soft);
+    padding: 16px;
+  }
+
+  
+  /* Card de Pergunta Individual */
+  .question-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 14px;
+  }
+  .question-card + .question-card { margin-top: 12px; }
+  .question-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+
+  .chip {
+    display: inline-block;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 999px;
+    background: #0a0f1c;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .chip.pos { background: color-mix(in oklab, var(--pos), #000 80%); color: #d1fae5; border-color: transparent; }
+  .chip.neg { background: color-mix(in oklab, var(--neg), #000 80%); color: #fee2e2; border-color: transparent; }
+  .chip.neu { background: color-mix(in oklab, var(--neu), #000 80%); color: #e2e8f0; border-color: transparent; }
+  .badge { margin-left: 6px; }
+
+  /* Barras pequenas (linear) */
+  .kpi-card {
+    background: var(--soft);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 12px;
+  }
+  .kpi-card h4 {
+    margin: 0 0 6px;
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+  }
+  .gauge-sm {
+    height: 8px;
+    background: #0a0f1c;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 4px;
+  }
+  .gauge-sm > span {
+    display: block;
+    height: 100%;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform .6s cubic-bezier(.2,.8,.2,1), background .4s;
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1 class="title">Dashboard de Análise de Offboarding</h1>
+    <p class="sub">Endpoint: <code id="apiUrl">http://localhost:5050/sentiment/analyze</code></p>
+
+    <div class="toolbar">
+      <button id="run" class="btn">Analisar</button>
+      <div class="row-right" style="margin-left:auto;">
+        <button class="btn ghost" onclick="loadEx('pos')">Exemplo Positivo</button>
+        <button class="btn ghost" onclick="loadEx('neg')">Exemplo Negativo</button>
+        <button class="btn ghost" onclick="loadEx('mix')">Exemplo Misto</button>
+      </div>
+    </div>
+
+    <div class="dashboard-grid">
+      
+      <div class="main-content">
+        
+        <div class="panel" id="overall-panel">
+          <div class="kpi-main-grid">
+            <div id="overallKpi" class="kpi-main neu-bg">
+              <h4>Sentimento geral</h4>
+              <div id="overallLabel">—</div>
+              <div class="muted" id="overallDesc">Aguardando...</div>
+            </div>
+            
+            <div class="kpi-gauge-wrap">
+              <h4>Score Médio (−1..+1)</h4>
+              <div class="gauge-inner-wrap">
+                <svg class="gauge-svg" viewBox="0 0 100 100">
+                  <circle class="gauge-track" cx="50" cy="50" r="40"></circle>
+                  <circle id="scoreBar" class="gauge-bar" cx="50" cy="50" r="40"></circle>
+                </svg>
+                <div id="scoreBox" class="gauge-value">—</div>
+              </div>
+            </div>
+
+            <div class="kpi-gauge-wrap">
+              <h4>Intensidade Média (0..2)</h4>
+              <div class="gauge-inner-wrap">
+                <svg class="gauge-svg" viewBox="0 0 100 100">
+                  <circle class="gauge-track" cx="50" cy="50" r="40"></circle>
+                  <circle id="magBar" class="gauge-bar" cx="50" cy="50" r="40"></circle>
+                </svg>
+                <div id="magBox" class="gauge-value">—</div>
+              </div>
+            </div>
+            
+          </div>
+        </div>
+        
+        <h3 class="section-title">Análise por Seção</h3>
+        
+        <div id="sections-grid" class="sections-grid">
+          </div>
+        
+      </div>
+      
+      <div class="sidebar-content">
+        <div class="panel" id="json-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <strong style="font-size:16px;">Resposta (JSON)</strong>
+            <span id="srcFlag" class="chip">—</span>
+          </div>
+          <pre id="raw">—</pre>
+          <textarea id="payload" rows="8" style="margin-top:16px; display:none;"></textarea>
+        </div>
+      </div>
+      
+    </div>
+  </div>
+
+<script>
+// --- Configuração das Seções e Payloads ---
+
+// Define as 6 seções que o dashboard espera
+const SECTIONS = {
+  'sal_benef': "Salário & Benefícios",
+  'gestao': "Gestão & Liderança",
+  'ambiente': "Ambiente de Trabalho",
+  'comunicacao': "Comunicação",
+  'carreira': "Carreira & Crescimento",
+  'processos': "Processos & Ferramentas"
+};
+
+// Payloads de exemplo com todas as 6 seções
+const PAYLOADS = {
+  pos: {
+    items: [
+      { "sectionId":"sal_benef", "sectionName":"Salário & Benefícios", "questionId":"q_salario", "questionText":"O salário te agradava?", "answerText":"Melhor salário da minha vida, perfeito!" },
+      { "sectionId":"gestao", "sectionName":"Gestão & Liderança", "questionId":"q_gestao", "questionText":"Como era sua relação com seu gestor?", "answerText":"Uma liderança excelente, super justa e que inspira." },
+      { "sectionId":"ambiente", "sectionName":"Ambiente de Trabalho", "questionId":"q_amb1", "questionText":"Como avalia o ambiente?", "answerText":"Equipe maravilhosa, muito orgulho de ter feito parte." },
+      { "sectionId":"comunicacao", "sectionName":"Comunicação", "questionId":"q_com1", "questionText":"A comunicação interna era clara?", "answerText":"Sim, a comunicação era muito clara e transparente." },
+      { "sectionId":"carreira", "sectionName":"Carreira & Crescimento", "questionId":"q_car1", "questionText":"Havia oportunidades de crescimento?", "answerText":"Sim, cresci muito aqui e sou grato." },
+      { "sectionId":"processos", "sectionName":"Processos & Ferramentas", "questionId":"q_proc1", "questionText":"Os processos eram eficientes?", "answerText":"Os processos eram ótimos e bem organizados." }
+    ]
+  },
+  neg: {
+    items: [
+      { "sectionId":"sal_benef", "sectionName":"Salário & Benefícios", "questionId":"q_salario", "questionText":"O salário te agradava?", "answerText":"PIOR SALÁRIO DO MUNDO!!! NUNCA MAIS" },
+      { "sectionId":"gestao", "sectionName":"Gestão & Liderança", "questionId":"q_gestao", "questionText":"Como era sua relação com seu gestor?", "answerText":"Gestão completamente abusiva e assédio moral constante." },
+      { "sectionId":"ambiente", "sectionName":"Ambiente de Trabalho", "questionId":"q_amb1", "questionText":"Como avalia o ambiente?", "answerText":"Ambiente tóxico, equipe exploradora e fofoqueira." },
+      { "sectionId":"comunicacao", "sectionName":"Comunicação", "questionId":"q_com1", "questionText":"A comunicação interna era clara?", "answerText":"Ninguém sabia de nada, uma bagunça." },
+      { "sectionId":"carreira", "sectionName":"Carreira & Crescimento", "questionId":"q_car1", "questionText":"Havia oportunidades de crescimento?", "answerText":"Zero oportunidade de crescimento, empresa estagnada." },
+      { "sectionId":"processos", "sectionName":"Processos & Ferramentas", "questionId":"q_proc1", "questionText":"Os processos eram eficientes?", "answerText":"Horrível, tudo manual e estressante." }
+    ]
+  },
+  mix: {
+    items: [
+      // MUDANÇA: "mix" agora tem 2 respostas em "sal_benef" para testar o drill-down
+      { "sectionId":"sal_benef", "sectionName":"Salário & Benefícios", "questionId":"q_salario1", "questionText":"O salário te agradava?", "answerText":"Salário ok, nada demais." },
+      { "sectionId":"sal_benef", "sectionName":"Salário & Benefícios", "questionId":"q_salario2", "questionText":"E os benefícios?", "answerText":"Os benefícios eram muito bons, excelente plano de saúde." },
+      { "sectionId":"gestao", "sectionName":"Gestão & Liderança", "questionId":"q_gestao", "questionText":"Como era sua relação com seu gestor?", "answerText":"Meu chefe era ótimo, muito bom." },
+      { "sectionId":"ambiente", "sectionName":"Ambiente de Trabalho", "questionId":"q_amb1", "questionText":"Como avalia o ambiente?", "answerText":"A equipe era muito ruim, fofoca e panelinha." },
+      { "sectionId":"comunicacao", "sectionName":"Comunicação", "questionId":"q_com1", "questionText":"A comunicação interna era clara?", "answerText":"A comunicação era ok, mas podia melhorar." },
+      { "sectionId":"carreira", "sectionName":"Carreira & Crescimento", "questionId":"q_car1", "questionText":"Havia oportunidades de crescimento?", "answerText":"Não via muita carreira, mas aprendi coisas novas." },
+      { "sectionId":"processos", "sectionName":"Processos & Ferramentas", "questionId":"q_proc1", "questionText":"Os processos eram eficientes?", "answerText":"Processos ruins, me estressavam bastante." }
+    ]
+  }
+};
+
+function loadEx(key) {
+  const txt = JSON.stringify(PAYLOADS[key], null, 2);
+  document.getElementById('payload').value = txt; // Armazena no textarea escondido
+  analyze(); // Roda a análise automaticamente
+}
+
+// --- Funções Helper de UI ---
+
+function clamp01(x) { return Math.max(0, Math.min(1, x)); }
+function scoreClass(v) { return v > 0.25 ? 'pos' : (v < -0.25 ? 'neg' : 'neu'); }
+function scoreColor(v) { return `var(--${scoreClass(v)})`; }
+
+// Emojis removidos
+function labelFor(score) {
+  if (score > 0.25) return ['Positivo'];
+  if (score < -0.25) return ['Negativo'];
+  return ['Neutro'];
+}
+
+function intensityText(m) {
+  if (m < 0.3) return 'Muito Baixa';
+  if (m < 0.7) return 'Moderada';
+  if (m < 1.2) return 'Forte';
+  return 'Muito Forte';
+}
+
+function animateCounter(el, to, decimals = 0) {
+  if (!el) return;
+  const duration = 800;
+  const start = parseFloat(el.textContent.replace(',', '.')) || 0;
+  const range = to - start;
+  let startTime = null;
+
+  function step(timestamp) {
+    if (!startTime) startTime = timestamp;
+    const progress = Math.min((timestamp - startTime) / duration, 1);
+    const ease = 1 - Math.pow(1 - progress, 3);
+    let current = start + range * ease;
+    el.textContent = current.toFixed(decimals);
+    if (progress < 1) {
+      requestAnimationFrame(step);
+    } else {
+      el.textContent = to.toFixed(decimals);
+    }
+  }
+  requestAnimationFrame(step);
+}
+
+function updateRadialGauge(barEl, value, range, sentimentScore) {
+  if (!barEl) return;
+  const radius = parseFloat(barEl.getAttribute('r'));
+  const circumference = 2 * Math.PI * radius;
+  const pct = clamp01(Math.abs(value) / range);
+  
+  barEl.style.strokeDasharray = `${circumference}`;
+  barEl.style.strokeDashoffset = circumference * (1 - pct);
+  
+  const sClass = scoreClass(sentimentScore);
+  barEl.classList.remove('pos', 'neg', 'neu');
+  barEl.classList.add(sClass);
+}
+
+// --- Lógica de Agregação (CORE) ---
+
+function aggregateBySection(results = []) {
+  const sectionAggregates = [];
+  
+  for (const [id, name] of Object.entries(SECTIONS)) {
+    const itemsInSection = results.filter(r => r.sectionId === id);
+    
+    let avgScore = 0;
+    let avgMag = 0;
+    
+    if (itemsInSection.length > 0) {
+      avgScore = itemsInSection.reduce((sum, item) => sum + (item.score || 0), 0) / itemsInSection.length;
+      avgMag = itemsInSection.reduce((sum, item) => sum + (item.magnitude || 0), 0) / itemsInSection.length;
+    }
+    
+    const [label] = labelFor(avgScore);
+    
+    sectionAggregates.push({
+      sectionId: id,
+      sectionName: name,
+      score: avgScore,
+      magnitude: avgMag,
+      label: label.toLowerCase(),
+      items: itemsInSection
+    });
+  }
+  
+  const sectionsWithData = sectionAggregates.filter(s => s.items.length > 0);
+  let overallScore = 0;
+  let overallMag = 0;
+  
+  if (sectionsWithData.length > 0) {
+    overallScore = sectionsWithData.reduce((sum, s) => sum + s.score, 0) / sectionsWithData.length;
+    overallMag = sectionsWithData.reduce((sum, s) => sum + s.magnitude, 0) / sectionsWithData.length;
+  }
+  
+  const [overallLabel] = labelFor(overallScore);
+  
+  return {
+    sections: sectionAggregates,
+    overall: {
+      score: overallScore,
+      magnitude: overallMag,
+      label: overallLabel.toLowerCase()
+    }
+  };
+}
+
+
+// --- Função Principal de Análise e Renderização ---
+
+async function analyze() {
+  const btn = document.getElementById('run');
+  btn.disabled = true;
+  btn.textContent = 'Analisando...';
+  
+  const url = document.getElementById('apiUrl').textContent.trim();
+  const rawBox = document.getElementById('raw');
+  const sectionsGrid = document.getElementById('sections-grid');
+  const srcFlag = document.getElementById('srcFlag');
+  
+  // Limpa o estado anterior
+  rawBox.textContent = '…';
+  sectionsGrid.innerHTML = '';
+  srcFlag.textContent = '—';
+
+  // Reseta KPIs visuais
+  const overallKpi = document.getElementById('overallKpi');
+  overallKpi.classList.remove('pos-bg', 'neg-bg', 'neu-bg');
+  overallKpi.classList.add('neu-bg');
+  document.getElementById('overallLabel').textContent = '—';
+  document.getElementById('overallDesc').textContent = 'Aguardando...';
+  animateCounter(document.getElementById('scoreBox'), 0, 2);
+  animateCounter(document.getElementById('magBox'), 0, 2);
+  updateRadialGauge(document.getElementById('scoreBar'), 0, 1, 0);
+  updateRadialGauge(document.getElementById('magBar'), 0, 2, 0);
+
+
+  try {
+    const payload = JSON.parse(document.getElementById('payload').value);
+    
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    
+    if (!resp.ok) {
+      throw new Error(`Erro de rede: ${resp.status} ${resp.statusText}`);
+    }
+    
+    const data = await resp.json();
+    rawBox.textContent = JSON.stringify(data, null, 2);
+    
+    if(data.results && data.results.length > 0) {
+      srcFlag.textContent = data.results[0].source || 'google';
+    }
+
+    // --- AGREGAÇÃO E RENDERIZAÇÃO ---
+    
+    const { sections, overall } = aggregateBySection(data.results);
+
+    // 2. Renderiza KPIs Gerais
+    const { score, magnitude, label } = overall;
+    const [lab] = labelFor(score);
+    const sClass = scoreClass(score);
+
+    overallKpi.classList.remove('pos-bg', 'neg-bg', 'neu-bg');
+    overallKpi.classList.add(`${sClass}-bg`);
+    document.getElementById('overallLabel').textContent = lab;
+    document.getElementById('overallDesc').textContent = `Intensidade ${intensityText(magnitude)}`;
+
+    animateCounter(document.getElementById('scoreBox'), score, 2);
+    animateCounter(document.getElementById('magBox'), magnitude, 2);
+    updateRadialGauge(document.getElementById('scoreBar'), score, 1, score);
+    updateRadialGauge(document.getElementById('magBar'), magnitude, 2, score); // mag/2
+
+    // 3. Renderiza Seções e Accordions
+    sections.forEach((section, i) => {
+      
+      const wrapper = document.createElement('div');
+      wrapper.className = 'section-wrapper';
+      
+      // Renderiza tile vazio
+      if (section.items.length === 0) {
+        const emptyTile = document.createElement('div');
+        emptyTile.className = 'section-tile-empty';
+        emptyTile.style.animationDelay = `${i * 0.05}s`;
+        emptyTile.innerHTML = `
+          <div class="section-tile-header">
+            <span>${section.sectionName}</span> 
+            <span class="chip neu">Sem dados</span>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+            <div class="kpi-card"><h4>Score Médio</h4><div style="font-weight:800;">—</div></div>
+            <div class="kpi-card"><h4>Intensidade Média</h4><div style="font-weight:800;">—</div></div>
+          </div>
+        `;
+        wrapper.appendChild(emptyTile);
+        sectionsGrid.appendChild(wrapper);
+        return; // Pula para a próxima seção
+      }
+      
+      const sectionClass = scoreClass(section.score);
+      const [sectionLabel] = labelFor(section.score);
+      
+      // === MUDANÇA DE LÓGICA: DRILL-DOWN INTELIGENTE ===
+      const isDrillDownNeeded = section.items.length > 1;
+
+      // A. O Tile (Botão ou Div)
+      const tileTag = isDrillDownNeeded ? 'button' : 'div';
+      const tile = document.createElement(tileTag);
+      tile.className = 'section-tile';
+      
+      if (isDrillDownNeeded) {
+        tile.classList.add('clickable'); // Adiciona classe para hover
+        tile.setAttribute('aria-expanded', 'false');
+        tile.setAttribute('aria-controls', `section-content-${section.sectionId}`);
+      }
+      // === FIM DA MUDANÇA ===
+
+      tile.style.animationDelay = `${i * 0.05}s`;
+      tile.innerHTML = `
+        <div class="section-tile-header">
+          <span>${section.sectionName}</span>
+          <span class="chip ${sectionClass}">${sectionLabel}</span>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+          <div class="kpi-card">
+            <h4>Score Médio</h4>
+            <div style="font-weight:800;" class="${sectionClass}-text">${section.score.toFixed(2)}</div>
+            <div class="gauge-sm"><span style="background:${scoreColor(section.score)}; transform:scaleX(${clamp01(Math.abs(section.score))})"></span></div>
+          </div>
+          <div class="kpi-card">
+            <h4>Intensidade Média</h4>
+            <div style="font-weight:800;">${section.magnitude.toFixed(2)}</div>
+            <div class="gauge-sm"><span style="background:${scoreColor(section.score)}; transform:scaleX(${clamp01(section.magnitude / 2)})"></span></div>
+          </div>
+        </div>
+      `;
+      
+      wrapper.appendChild(tile); // Adiciona o tile
+      
+      // === MUDANÇA DE LÓGICA: SÓ CRIA ACCORDION SE NECESSÁRIO ===
+      if (isDrillDownNeeded) {
+        // B. O Conteúdo (Accordion)
+        const accordion = document.createElement('div');
+        accordion.id = `section-content-${section.sectionId}`;
+        accordion.className = 'section-accordion';
+        
+        const inner = document.createElement('div');
+        inner.className = 'section-accordion-inner';
+        
+        // C. Cards de Perguntas (Dentro do Accordion)
+        section.items.forEach(item => {
+          const itemClass = scoreClass(item.score);
+          const [itemLabel] = labelFor(item.score);
+          
+          inner.innerHTML += `
+            <div class="question-card">
+              <div class="question-card-header">
+                <span class="muted">${(item.questionText || '').replace(/</g, '&lt;')}</span>
+                <div>
+                  <span class="chip ${itemClass}">${itemLabel}</span>
+                  <span class="chip badge">${item.source || '-'}</span>
+                </div>
+              </div>
+              <div style="font-weight:600; margin-bottom: 10px;">${(item.answerText || '').replace(/</g, '&lt;')}</div>
+              
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                <div class="kpi-card">
+                  <h4>Score</h4>
+                  <div style="font-weight:800;" class="${itemClass}-text">${item.score.toFixed(2)}</div>
+                </div>
+                <div class="kpi-card">
+                  <h4>Intensidade</h4>
+                  <div style="font-weight:800;">${item.magnitude.toFixed(2)}</div>
+                </div>
+              </div>
+            </div>
+          `;
+        });
+        
+        accordion.appendChild(inner);
+        
+        // Adiciona o listener de click
+        tile.addEventListener('click', () => {
+          const isActive = tile.classList.toggle('active');
+          tile.setAttribute('aria-expanded', isActive);
+          accordion.classList.toggle('active');
+        });
+        
+        wrapper.appendChild(accordion); // Adiciona o accordion
+      }
+      // === FIM DA MUDANÇA ===
+      
+      sectionsGrid.appendChild(wrapper);
+    });
+
+
+  } catch (e) {
+    rawBox.textContent = 'Erro ao processar a requisição:\n' + (e?.message || e);
+    overallKpi.classList.remove('pos-bg', 'neu-bg');
+    overallKpi.classList.add('neg-bg');
+    document.getElementById('overallLabel').textContent = 'Erro';
+    document.getElementById('overallDesc').textContent = e?.message || 'Verifique o payload ou o endpoint';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Analisar';
+  }
+}
+
+document.getElementById('run').addEventListener('click', analyze);
+
+// Carrega o exemplo misto ao iniciar (agora tem 2 itens em "sal_benef" para testar o drill-down)
+loadEx('mix');
+</script>
+</body>
+</html>

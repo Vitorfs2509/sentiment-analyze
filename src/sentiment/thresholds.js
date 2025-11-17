@@ -1,0 +1,5 @@
+module.exports = {
+  POS_THRESHOLD: 0.25,
+  NEG_THRESHOLD: -0.25,
+  MIN_MAGNITUDE_NEUTRAL: 0.2
+};
